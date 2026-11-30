@@ -1,6 +1,8 @@
 # MoveAI Smart Mobility
 
-Live deployment: https://smart-mobility-ai-seven.vercel.app
+Live frontend: https://moveai-frontend.vercel.app
+
+Live backend: https://smart-mobility-ai-seven.vercel.app
 
 MoveAI is a smart mobility application with a React frontend and FastAPI backend.
 
