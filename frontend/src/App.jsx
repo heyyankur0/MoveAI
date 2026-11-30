@@ -73,8 +73,8 @@ function RideSummary({ ride, placeName }) {
   return (
     <>
       <div className="trip-route">
-        <div><i className="dot" /><span>{placeName(ride.pickup)}</span></div>
-        <div><i className="dot square" /><span>{placeName(ride.drop)}</span></div>
+        <div><i className="dot" /><span>{placeName(ride.pickup, ride.pickup_coords)}</span></div>
+        <div><i className="dot square" /><span>{placeName(ride.drop, ride.drop_coords)}</span></div>
       </div>
 
       <p className="customer">
@@ -500,47 +500,75 @@ function App() {
   const areas = city?.areas || [];
   const drivers = city?.drivers || [];
 
-  const areaNameKey = areas.map(area => area.name).join("|");
+  const placeLocations = [
+    ...areas.map(area => ({ name: area.name, lat: area.lat, lng: area.lng })),
+    ...rides
+      .filter(ride => ["REQUESTED", "ACCEPTED", "IN_PROGRESS"].includes(ride.status))
+      .flatMap(ride => [
+        { name: ride.pickup, ...ride.pickup_coords },
+        { name: ride.drop, ...ride.drop_coords }
+      ])
+  ].filter(location => Number.isFinite(location.lat) && Number.isFinite(location.lng));
+  const placeLocationKey = placeLocations
+    .map(location => `${location.lat.toFixed(3)},${location.lng.toFixed(3)}`)
+    .join("|");
 
   useEffect(() => {
-    if (!areas.length) return;
+    if (!placeLocations.length) return;
     let cancelled = false;
 
     async function resolvePlaces() {
       const resolved = {};
-      for (const area of areas) {
-        const coords = area.name.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
-        if (!coords) continue;
-        const lat = Number(coords[1]);
-        const lng = Number(coords[2]);
-        const cacheKey = `moveai-place-${lat.toFixed(2)}-${lng.toFixed(2)}`;
-        let place = sessionStorage.getItem(cacheKey);
-        if (!place) {
-          try {
-            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${lat}&lon=${lng}`);
-            if (!response.ok) continue;
-            const result = await response.json();
-            const address = result.address || {};
-            place = address.neighbourhood || address.suburb || address.quarter || address.road || address.city_district || address.town || address.city;
-            if (!place && result.display_name) place = result.display_name.split(",")[0];
+      await Promise.all([...new Map(
+        placeLocations.map(location => [
+          `moveai-photon-place-${location.lat.toFixed(3)}-${location.lng.toFixed(3)}`,
+          location
+        ])
+      )].map(async ([cacheKey, location]) => {
+        let place;
+        try {
+          place = sessionStorage.getItem(cacheKey);
+          if (!place) {
+            const response = await fetch(
+              `https://photon.komoot.io/reverse?lat=${location.lat}&lon=${location.lng}`
+            );
+            if (!response.ok) return;
+            const data = await response.json();
+            const properties = data.features?.[0]?.properties;
+            place = properties?.name
+              || properties?.neighbourhood
+              || properties?.suburb
+              || properties?.district
+              || properties?.city_district
+              || properties?.city;
             if (place) sessionStorage.setItem(cacheKey, place);
-          } catch {
-            continue;
           }
+          if (place) {
+            resolved[cacheKey] = place;
+            if (location.name) resolved[location.name] = place;
+          }
+        } catch (error) {
+          console.warn("Could not resolve a map location name", error);
         }
-        if (place) resolved[area.name] = place;
-        if (!sessionStorage.getItem(cacheKey)) await new Promise(resolve => setTimeout(resolve, 1100));
-      }
+      }));
       if (!cancelled) setPlaceNames(old => ({ ...old, ...resolved }));
     }
 
     resolvePlaces();
     return () => { cancelled = true; };
-  }, [areaNameKey]);
+  // placeLocationKey captures the coordinates without re-running on each rides refresh.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeLocationKey]);
 
-  function placeName(name) {
-    if (!name) return "Nearby driver area";
-    if (/\d+\.\d+,\s*\d+\.\d+/.test(name)) return placeNames[name] || "Nearby driver area";
+  function placeName(name, coords) {
+    if (!name) return "Ludhiana";
+    const matched = name.match(/(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+    const lat = coords?.lat ?? (matched ? Number(matched[1]) : null);
+    const lng = coords?.lng ?? (matched ? Number(matched[2]) : null);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const cacheKey = `moveai-photon-place-${lat.toFixed(3)}-${lng.toFixed(3)}`;
+      return placeNames[cacheKey] || placeNames[name] || "Ludhiana";
+    }
     return placeNames[name] || name;
   }
 
@@ -859,7 +887,7 @@ function App() {
                     <div className="alert-row" key={ride.ride_id}>
 
                       <div>
-                        <strong>{placeName(ride.pickup)} to {placeName(ride.drop)}</strong>
+                        <strong>{placeName(ride.pickup, ride.pickup_coords)} to {placeName(ride.drop, ride.drop_coords)}</strong>
                         <p>
                           {ride.customer ? `${ride.customer} · ` : ""}
                           {ride.ride_type || "Ride"}

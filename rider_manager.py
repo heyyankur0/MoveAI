@@ -184,6 +184,8 @@ def create_ride(pickup=None, drop=None, ride_type=None, pickup_coords=None, drop
     if pickup == drop:
         raise ValueError("Pickup and drop cannot be the same")
 
+    distance = round(_distance_km(pickup, drop, pickup_coords, drop_coords), 1)
+    duration = max(3, round(distance / 22 * 60))
     ride_type_name = None
     fare = None
 
@@ -211,6 +213,8 @@ def create_ride(pickup=None, drop=None, ride_type=None, pickup_coords=None, drop
         "drop_coords": drop_coords,
         "ride_type": ride_type_name,
         "fare": fare,
+        "distance_km": distance,
+        "duration_min": duration,
         "status": "REQUESTED",
         "driver_id": None,
         "created_at": datetime.now().isoformat()
@@ -299,6 +303,7 @@ def update_ride_status(ride_id, new_status):
 
     valid_statuses = [
         "REQUESTED",
+        "DECLINED",
         "ASSIGNED",
         "IN_PROGRESS",
         "COMPLETED",
@@ -312,7 +317,7 @@ def update_ride_status(ride_id, new_status):
 
         if ride["ride_id"] == ride_id:
 
-            if new_status in ["COMPLETED", "CANCELLED"]:
+            if new_status in ["COMPLETED", "CANCELLED", "DECLINED"]:
                 if ride["driver_id"] is not None:
 
                     for driver in drivers:
