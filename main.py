@@ -3,9 +3,13 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
+import json
 import logging
 import os
 from pathlib import Path
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 
@@ -66,6 +70,36 @@ class RideRequest(BaseModel):
     ride_type: Optional[str] = None
     pickup_coords: Optional[dict[str, float]] = None
     drop_coords: Optional[dict[str, float]] = None
+
+
+@app.get("/places/reverse")
+def reverse_place(lat: float, lng: float):
+    if not -90 <= lat <= 90 or not -180 <= lng <= 180:
+        raise HTTPException(status_code=400, detail="Invalid coordinates")
+
+    url = "https://photon.komoot.io/reverse?" + urlencode({"lat": lat, "lon": lng})
+    request = Request(url, headers={"User-Agent": "MoveAI Smart Mobility/1.0"})
+    try:
+        with urlopen(request, timeout=5) as response:
+            data = json.load(response)
+    except (URLError, TimeoutError) as error:
+        logger.warning("Reverse geocoding request failed: %s", error)
+        raise HTTPException(
+            status_code=502,
+            detail="Place name lookup is temporarily unavailable",
+        ) from error
+
+    features = data.get("features", [])
+    properties = features[0].get("properties", {}) if features else {}
+    name = next(
+        (
+            properties[key]
+            for key in ("name", "neighbourhood", "suburb", "district", "city_district", "city", "county")
+            if isinstance(properties.get(key), str) and properties[key].strip()
+        ),
+        "Ludhiana",
+    )
+    return {"name": name}
 
 
 # HOME ENDPOINT

@@ -530,17 +530,11 @@ function App() {
           place = sessionStorage.getItem(cacheKey);
           if (!place) {
             const response = await fetch(
-              `https://photon.komoot.io/reverse?lat=${location.lat}&lon=${location.lng}`
+              `${API}/places/reverse?lat=${location.lat}&lng=${location.lng}`
             );
             if (!response.ok) return;
             const data = await response.json();
-            const properties = data.features?.[0]?.properties;
-            place = properties?.name
-              || properties?.neighbourhood
-              || properties?.suburb
-              || properties?.district
-              || properties?.city_district
-              || properties?.city;
+            place = data.name;
             if (place) sessionStorage.setItem(cacheKey, place);
           }
           if (place) {
