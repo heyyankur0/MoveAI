@@ -29,7 +29,7 @@ import "leaflet/dist/leaflet.css";
 import "./App.css";
 import heroImage from "./assets/hero.png";
 
-const API = "/api";
+const API = "";
 
 const LEVELS = ["NORMAL", "MODERATE", "HIGH", "CRITICAL"];
 

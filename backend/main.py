@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Optional
 import logging
@@ -34,7 +35,7 @@ load_dotenv(Path(__file__).with_name(".env"))
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="MoveAI Smart Mobility AI", root_path="/api")
+app = FastAPI(title="MoveAI Smart Mobility AI")
 
 app.add_middleware(
     CORSMiddleware,
@@ -237,3 +238,8 @@ def change_ride_status(ride_id: str, status: str):
             status_code=400,
             detail=str(error)
         )
+
+
+frontend_dist = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if frontend_dist.is_dir():
+    app.mount("/", StaticFiles(directory=str(frontend_dist), html=True), name="frontend")
