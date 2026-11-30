@@ -65,15 +65,6 @@ class RideRequest(BaseModel):
     drop_coords: Optional[dict[str, float]] = None
 
 
-# HOME ENDPOINT
-
-@app.get("/")
-def home():
-    return {
-        "message": "MoveAI AI system is running!"
-    }
-
-
 # SIMULATION ENDPOINTS
 
 @app.get("/simulation/state")
