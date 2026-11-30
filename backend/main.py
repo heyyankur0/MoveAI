@@ -88,8 +88,12 @@ def reverse_place(lat: float, lng: float):
     if not -90 <= lat <= 90 or not -180 <= lng <= 180:
         raise HTTPException(status_code=400, detail="Invalid coordinates")
 
-    url = "https://photon.komoot.io/reverse?" + urlencode({"lat": lat, "lon": lng})
-    request = Request(url, headers={"User-Agent": "MoveAI Smart Mobility/1.0"})
+    params = urlencode({"format": "jsonv2", "lat": lat, "lon": lng, "zoom": 16})
+    url = "https://nominatim.openstreetmap.org/reverse?" + params
+    request = Request(
+        url,
+        headers={"User-Agent": "MoveAI/1.0 (https://github.com/heyyankur0/MoveAI)"},
+    )
     try:
         with urlopen(request, timeout=5) as response:
             data = json.load(response)
@@ -100,15 +104,24 @@ def reverse_place(lat: float, lng: float):
             detail="Place name lookup is temporarily unavailable",
         ) from error
 
-    features = data.get("features", [])
-    properties = features[0].get("properties", {}) if features else {}
+    address = data.get("address", {})
     name = next(
         (
-            properties[key]
-            for key in ("name", "neighbourhood", "suburb", "district", "city_district", "city", "county")
-            if isinstance(properties.get(key), str) and properties[key].strip()
+            address[key]
+            for key in (
+                "neighbourhood",
+                "suburb",
+                "residential",
+                "village",
+                "town",
+                "city_district",
+                "road",
+                "city",
+                "county",
+            )
+            if isinstance(address.get(key), str) and address[key].strip()
         ),
-        "Ludhiana",
+        data.get("name") or data.get("display_name", "Ludhiana").split(",")[0],
     )
     return {"name": name}
 

@@ -519,23 +519,27 @@ function App() {
 
     async function resolvePlaces() {
       const resolved = {};
-      await Promise.all([...new Map(
+      for (const [cacheKey, location] of new Map(
         placeLocations.map(location => [
-          `moveai-photon-place-${location.lat.toFixed(3)}-${location.lng.toFixed(3)}`,
+          `moveai-place-${location.lat.toFixed(3)}-${location.lng.toFixed(3)}`,
           location
         ])
-      )].map(async ([cacheKey, location]) => {
+      )) {
+        if (cancelled) break;
         let place;
+        let shouldWait = false;
         try {
           place = sessionStorage.getItem(cacheKey);
           if (!place) {
+            shouldWait = true;
             const response = await fetch(
               `${API}/places/reverse?lat=${location.lat}&lng=${location.lng}`
             );
-            if (!response.ok) return;
-            const data = await response.json();
-            place = data.name;
-            if (place) sessionStorage.setItem(cacheKey, place);
+            if (response.ok) {
+              const data = await response.json();
+              place = data.name;
+              if (place) sessionStorage.setItem(cacheKey, place);
+            }
           }
           if (place) {
             resolved[cacheKey] = place;
@@ -544,7 +548,8 @@ function App() {
         } catch (error) {
           console.warn("Could not resolve a map location name", error);
         }
-      }));
+        if (shouldWait) await new Promise(resolve => setTimeout(resolve, 1100));
+      }
       if (!cancelled) setPlaceNames(old => ({ ...old, ...resolved }));
     }
 
@@ -560,7 +565,7 @@ function App() {
     const lat = coords?.lat ?? (matched ? Number(matched[1]) : null);
     const lng = coords?.lng ?? (matched ? Number(matched[2]) : null);
     if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      const cacheKey = `moveai-photon-place-${lat.toFixed(3)}-${lng.toFixed(3)}`;
+      const cacheKey = `moveai-place-${lat.toFixed(3)}-${lng.toFixed(3)}`;
       return placeNames[cacheKey] || placeNames[name] || "Ludhiana";
     }
     return placeNames[name] || name;
